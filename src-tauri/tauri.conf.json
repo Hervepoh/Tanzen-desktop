@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "identifier": "cm.tanzen.desktop",
   "build": {
-    "frontendDist": "../ui"
+    "frontendDist": "../dist",
+    "beforeBuildCommand": "node scripts/prepare-frontend.mjs",
+    "beforeDevCommand": "node scripts/prepare-frontend.mjs"
   },
   "app": {
     "withGlobalTauri": true,
@@ -18,18 +20,33 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://app.tanzen.cm; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://app.tanzen.cm"
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
+    "targets": [
+      "nsis",
+      "msi"
+    ],
     "publisher": "Tanzen",
     "shortDescription": "Gestion de tontines, hors ligne",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
     "windows": {
-      "nsis": { "installMode": "currentUser", "languages": ["French"] },
-      "wix": { "language": "fr-FR" }
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "French"
+        ]
+      },
+      "wix": {
+        "language": "fr-FR"
+      }
     }
   }
 }

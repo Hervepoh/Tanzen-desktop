@@ -9,7 +9,8 @@ la logique critique (licences, identité du poste, horloge) est en Rust, l'inter
 |---|---|
 | `crates/tanzen-core` | Cœur sans Tauri ni réseau, testé partout : licence signée, clé du poste, codes hors ligne, anti-retour d'horloge, état scellé. |
 | `src-tauri` | Application : coffre Windows, appels à l'API, commandes exposées à l'interface. |
-| `ui` | Écran de licence (phase 1). L'interface Tanzen complète arrive en phase 2. |
+| `ui` | Écran de licence (`/licence/`). |
+| `scripts/prepare-frontend.mjs` | Assemble `dist/` : interface Tanzen (`npm run build:desktop` du dépôt web) et écran de licence. |
 
 ## Licence d'un poste
 
@@ -36,13 +37,40 @@ la logique critique (licences, identité du poste, horloge) est en Rust, l'inter
   la prochaine licence du serveur.
 - **Poste désactivé** dans le backoffice : lecture seule définitive, au prochain contact avec l'API.
 
+## Base locale et synchro (phase 2)
+
+- **Base locale chiffrée** : SQLCipher (AES-256), fichier `tanzen.db` dans le dossier de
+  l'application. Sa clé aléatoire est dans le coffre Windows. Le schéma est générique :
+  `records` (collection, clé, JSON), `journal`, `meta`. Une nouvelle collection de l'API ne demande
+  donc aucune migration.
+- **Unité de travail** (`store_commit`) : en ligne, elle part tout de suite à l'API
+  (`POST sync/push`, avec un identifiant d'opération), et l'interface reçoit les enregistrements
+  canoniques comme sur le web. Hors ligne, elle est écrite en local avec son entrée de journal,
+  si toutes ses collections sont dans le périmètre hors ligne (`OFFLINE_COLLECTIONS` :
+  transactions, cotisations, remboursements, présences, réunions, votes, fiches membres,
+  demandes de prêt). Sinon elle est refusée : « Nécessite une connexion ».
+- **Synchro** (au démarrage, toutes les 5 minutes, et par le bouton « Synchroniser ») :
+  1. envoi du journal par lots de 50 ;
+  2. rattrapage par `GET store/changes?since=` ;
+  3. synchro complète une fois par jour, ou après un refus ;
+  4. les opérations encore en attente sont réappliquées par-dessus l'état serveur.
+
+  Une opération renvoyée après une coupure n'est jamais appliquée deux fois : l'API garde l'issue
+  de chaque identifiant.
+- **Saisies refusées** : listées dans l'interface (« Saisies à régulariser »), avec la raison
+  donnée par le serveur. Elles sont abandonnées avec un motif, qui est conservé.
+- **Écriture** possible seulement avec une licence active. En lecture seule, l'interface affiche
+  la raison.
+
 ## Développer
 
 Prérequis : Rust stable, Node 22. Sous Linux, les paquets WebKitGTK de Tauri.
 
 ```bash
 npm ci
-cargo test -p tanzen-core      # tests du cœur
+cargo test -p tanzen-core      # tests du cœur (licence, base locale, synchro)
+# Interface Tanzen : dans le dépôt web, `npm run build:desktop` → dist-desktop
+export TANZEN_WEB_DIST=../Tanzen/dist-desktop
 npm run dev                    # lancer l'application
 npm run build                  # installeurs (Windows : NSIS et MSI)
 ```

@@ -9,11 +9,14 @@ pub mod device;
 pub mod engine;
 pub mod fingerprint;
 pub mod license;
+pub mod localdb;
 pub mod state;
 pub mod status;
+pub mod sync;
 
 pub use engine::{Licensing, RefreshProof};
 pub use license::{LicenseError, LicensePayload, TrustedKeys};
+pub use rand_core;
 pub use state::{MemorySecretStore, SecretStore};
 pub use status::{LicenseStatus, Mode, ReadOnlyReason};
 

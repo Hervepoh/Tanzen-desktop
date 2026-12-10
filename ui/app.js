@@ -1,4 +1,5 @@
-// Écran de licence de Tanzen Desktop (phase 1). L'interface Tanzen complète arrive en phase 2.
+// Écran de licence de Tanzen Desktop (`/licence/`) : activation, installation et renouvellement.
+// L'interface Tanzen (`/`) y renvoie tant que le poste n'est pas activé.
 const { invoke } = window.__TAURI__.core;
 const $ = (selector) => document.querySelector(selector);
 
@@ -61,6 +62,7 @@ function render(status) {
   }
 
   $('#activate').hidden = status.mode !== 'notActivated';
+  $('#open-app').hidden = status.mode === 'notActivated';
   $('#renew').hidden = status.mode === 'notActivated' || status.reason === 'deactivated';
   $('#install').hidden = status.reason === 'deactivated';
 }
