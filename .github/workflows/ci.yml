@@ -1,0 +1,72 @@
+# Tanzen Desktop — intégration continue.
+#
+#  - Cœur Rust (Linux) : format, clippy, tests (dont la compatibilité avec l'API PHP).
+#  - Windows : tests du cœur, puis installeurs NSIS et MSI de l'application, publiés
+#    comme artefacts du run.
+#
+# Variables du repo (Settings > Secrets and variables > Actions > Variables) :
+#  - TANZEN_LICENSE_KEYS : clés publiques des licences, `k1:BASE64` (sortie de
+#    `php spark desktop:keygen` côté API). Sans elle, l'installeur est un build de
+#    développement qui refuse toute licence.
+#  - TANZEN_API_BASE_URL (facultatif) : défaut https://app.tanzen.cm/api/v1.
+
+name: CI Tanzen Desktop
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  core:
+    name: Cœur Rust (format, clippy, tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy -p tanzen-core --all-targets -- -D warnings
+      - run: cargo test -p tanzen-core
+
+  windows:
+    name: Windows (tests, installeur)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    needs: core
+    env:
+      TANZEN_LICENSE_KEYS: ${{ vars.TANZEN_LICENSE_KEYS }}
+      TANZEN_API_BASE_URL: ${{ vars.TANZEN_API_BASE_URL || 'https://app.tanzen.cm/api/v1' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: cargo test -p tanzen-core
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Installeurs NSIS et MSI
+        run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tanzen-desktop-windows
+          path: |
+            target/release/bundle/nsis/*.exe
+            target/release/bundle/msi/*.msi
+          if-no-files-found: error
+          retention-days: 14

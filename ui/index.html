@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tanzen Desktop</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Tanzen Desktop</h1>
+      <p class="muted" id="version"></p>
+    </header>
+
+    <div id="alert" class="alert" hidden></div>
+
+    <section id="status" class="card" aria-live="polite"></section>
+
+    <section id="activate" class="card" hidden>
+      <h2>Activer ce poste</h2>
+      <p>Ce poste n'a pas encore de licence. Donnez-lui un nom, puis faites saisir le code ci-dessous
+        par un gestionnaire, dans Tanzen&nbsp;: <strong>Paramètres &gt; Hors ligne &gt; Postes Tanzen Desktop</strong>.</p>
+      <form id="activation-form">
+        <label for="device-name">Nom du poste</label>
+        <input id="device-name" maxlength="100" placeholder="Ex. : Caisse du siège" required />
+        <button type="submit">Obtenir le code d'activation</button>
+      </form>
+      <div id="activation-code" hidden>
+        <label>Code d'activation</label>
+        <textarea readonly rows="4"></textarea>
+        <button type="button" class="secondary" data-copy="#activation-code textarea">Copier le code</button>
+      </div>
+    </section>
+
+    <section id="renew" class="card" hidden>
+      <h2>Renouveler la licence sans réseau</h2>
+      <p>Faites saisir ce code dans Tanzen par un gestionnaire, sur un appareil connecté (valable 7 jours).</p>
+      <button type="button" id="renewal-button" class="secondary">Générer un code de renouvellement</button>
+      <div id="renewal-code" hidden>
+        <textarea readonly rows="3"></textarea>
+        <button type="button" class="secondary" data-copy="#renewal-code textarea">Copier le code</button>
+      </div>
+    </section>
+
+    <section id="install" class="card" hidden>
+      <h2>Installer une licence</h2>
+      <p>Collez la licence fournie par Tanzen (ou ouvrez le fichier téléchargé).</p>
+      <textarea id="license-input" rows="4" placeholder="Licence Tanzen Desktop"></textarea>
+      <div class="row">
+        <button type="button" id="install-button">Installer la licence</button>
+        <label class="file">Ouvrir un fichier<input type="file" id="license-file" accept=".tzlic,.txt,text/plain" /></label>
+      </div>
+    </section>
+
+    <footer class="muted" id="footer"></footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
