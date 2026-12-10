@@ -10,12 +10,15 @@ ed25519-dalek = { version = "2", features = ["rand_core"] }
 hex = "0.4.3"
 hmac = "0.13.0"
 rand_core = { version = "0.6", features = ["getrandom"] }
+rusqlite = { version = "0.37", features = ["bundled-sqlcipher-vendored-openssl"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
 thiserror = "2.0.21"
+uuid = { version = "1.29.3", features = ["v7"] }
 
 [dev-dependencies]
+pollster = "1.0.3"
 tempfile = "3.27.0"
 
 [target.'cfg(windows)'.dependencies]

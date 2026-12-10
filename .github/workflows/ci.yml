@@ -2,13 +2,18 @@
 #
 #  - Cœur Rust (Linux) : format, clippy, tests (dont la compatibilité avec l'API PHP).
 #  - Windows : tests du cœur, puis installeurs NSIS et MSI de l'application, publiés
-#    comme artefacts du run.
+#    comme artefacts du run. L'interface Tanzen (dépôt Hervepoh/Tanzen, `npm run build:desktop`)
+#    est embarquée quand le secret TANZEN_WEB_TOKEN est présent ; sinon, écran de licence seul.
 #
 # Variables du repo (Settings > Secrets and variables > Actions > Variables) :
 #  - TANZEN_LICENSE_KEYS : clés publiques des licences, `k1:BASE64` (sortie de
 #    `php spark desktop:keygen` côté API). Sans elle, l'installeur est un build de
 #    développement qui refuse toute licence.
 #  - TANZEN_API_BASE_URL (facultatif) : défaut https://app.tanzen.cm/api/v1.
+#
+# Secret du repo (Settings > Secrets and variables > Actions > Secrets) :
+#  - TANZEN_WEB_TOKEN : jeton GitHub en lecture seule sur Hervepoh/Tanzen (fine-grained,
+#    « Contents: Read-only ») pour embarquer l'interface.
 
 name: CI Tanzen Desktop
 
@@ -45,6 +50,7 @@ jobs:
     timeout-minutes: 60
     needs: core
     env:
+      TANZEN_WEB_TOKEN: ${{ secrets.TANZEN_WEB_TOKEN }}
       TANZEN_LICENSE_KEYS: ${{ vars.TANZEN_LICENSE_KEYS }}
       TANZEN_API_BASE_URL: ${{ vars.TANZEN_API_BASE_URL || 'https://app.tanzen.cm/api/v1' }}
     steps:
@@ -57,11 +63,30 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # SQLCipher (base locale chiffrée) compile OpenSSL : NASM pour l'assembleur.
+      - uses: ilammy/setup-nasm@v1
       - run: npm ci
+      - name: Interface Tanzen (dépôt web)
+        if: env.TANZEN_WEB_TOKEN != ''
+        uses: actions/checkout@v4
+        with:
+          repository: Hervepoh/Tanzen
+          token: ${{ secrets.TANZEN_WEB_TOKEN }}
+          path: web
+      - name: Build de l'interface pour le desktop
+        if: env.TANZEN_WEB_TOKEN != ''
+        working-directory: web
+        run: |
+          npm ci
+          npm run build:desktop
+      - name: Interface embarquée
+        shell: bash
+        run: node scripts/prepare-frontend.mjs "$([ -f web/dist-desktop/index.html ] && echo web/dist-desktop)"
       - run: cargo test -p tanzen-core
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Installeurs NSIS et MSI
-        run: npm run build
+        shell: bash
+        run: npx tauri build --config '{"build":{"beforeBuildCommand":""}}'
       - uses: actions/upload-artifact@v4
         with:
           name: tanzen-desktop-windows
