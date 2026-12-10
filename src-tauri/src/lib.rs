@@ -3,6 +3,7 @@
 mod api;
 mod secrets;
 mod store;
+mod updater;
 
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -43,10 +44,10 @@ pub(crate) struct AppState {
 /// Erreur remise à l'interface : code stable et message en français.
 #[derive(Debug, Serialize)]
 pub(crate) struct CommandError {
-    code: String,
-    message: String,
+    pub(crate) code: String,
+    pub(crate) message: String,
     /// Statut HTTP de l'API à l'origine de l'erreur (0 : erreur locale ou réseau).
-    status: u16,
+    pub(crate) status: u16,
 }
 
 impl From<CoreError> for CommandError {
@@ -256,7 +257,13 @@ fn getrandom_fill(buf: &mut [u8]) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(updater::UpdateState::default())
         .setup(|app| {
+            // Updater et relance : uniquement dans les builds de release (config injectée par la CI).
+            if updater::enabled(app.handle()) {
+                app.handle()
+                    .plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
             let dir = app.path().app_data_dir()?;
             let keys = TrustedKeys::parse(LICENSE_KEYS)
                 .map_err(|e| format!("TANZEN_LICENSE_KEYS invalide : {e}"))?;
@@ -274,6 +281,7 @@ pub fn run() {
                 sync_lock: tokio::sync::Mutex::new(()),
             });
             store::spawn_background(app.handle().clone());
+            updater::spawn_background(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -293,6 +301,9 @@ pub fn run() {
             store::sync_status,
             store::list_rejections,
             store::discard_rejection,
+            updater::update_status,
+            updater::update_check,
+            updater::update_install,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Tanzen Desktop");

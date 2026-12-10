@@ -84,3 +84,25 @@ Variables de build :
 
 Le test `compatible_with_the_php_api` vérifie une licence et une signature produites par le vrai
 code PHP de l'API (`tests/fixtures/php-license.json`).
+
+## Distribution publique et mises à jour
+
+Le code reste privé. Les installeurs sont publiés dans le dépôt **public** `Hervepoh/Tanzen-desktop-releases`, qui ne contient que des GitHub Releases. Lien de téléchargement stable à donner aux clients :
+`https://github.com/Hervepoh/Tanzen-desktop-releases/releases/latest`
+
+**Publier une version** : sur `main`, poser un tag `vX.Y.Z` (`git tag v0.2.0 && git push origin v0.2.0`). Le workflow `Release` construit l'interface web depuis `main` de Tanzen, puis l'installeur. Il le signe avec la clé de l'updater et publie dans le dépôt des releases : `…-setup.exe`, `.sig`, `.msi` et `latest.json`.
+
+**Mise à jour automatique** : chaque poste regarde `releases/latest/download/latest.json` au lancement, puis toutes les 6 heures. Le bandeau propose alors « installer et redémarrer ». La signature est vérifiée avec la clé publique embarquée, et une mise à jour non signée par la clé de l'updater est refusée. Les builds de PR et de développement n'ont pas d'updater.
+
+Réglages du dépôt Tanzen-desktop (Settings > Secrets and variables > Actions) :
+
+| Nom | Type | Contenu |
+| --- | --- | --- |
+| `RELEASES_TOKEN` | secret | jeton fine-grained, dépôt `Tanzen-desktop-releases` seulement, Contents: Read and write |
+| `TAURI_SIGNING_PRIVATE_KEY` | secret | clé privée de l'updater (`npx tauri signer generate`) |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | secret | son mot de passe |
+| `TAURI_UPDATER_PUBKEY` | variable | clé publique correspondante (contenu du fichier `.pub`) |
+| `TANZEN_WEB_TOKEN` | secret | lecture du dépôt Tanzen (déjà en place) |
+| `TANZEN_LICENSE_KEYS` | variable | clés publiques des licences (déjà en place) |
+
+Ne perdez pas la clé privée de l'updater : sans elle, les postes installés ne pourront plus recevoir de mise à jour automatique. Il faudrait alors les réinstaller à la main.

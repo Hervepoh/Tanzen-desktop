@@ -3,3 +3,4 @@
 /src-tauri/gen
 *.dev-secrets.json
 /dist
+/release.conf.json
