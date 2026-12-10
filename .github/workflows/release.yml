@@ -1,0 +1,120 @@
+# Release publique : le code reste privé, les installeurs vont dans le dépôt public
+# Hervepoh/Tanzen-desktop-releases. Déclenchée par un tag vX.Y.Z sur main.
+#
+# Secrets : TANZEN_WEB_TOKEN (lecture du dépôt web), RELEASES_TOKEN (Contents: Read and
+# write sur Tanzen-desktop-releases uniquement), TAURI_SIGNING_PRIVATE_KEY et
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD (clé de l'updater).
+# Variables : TANZEN_LICENSE_KEYS, TAURI_UPDATER_PUBKEY (clé publique de l'updater).
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Installeur Windows publié
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      TANZEN_LICENSE_KEYS: ${{ vars.TANZEN_LICENSE_KEYS }}
+      TANZEN_API_BASE_URL: ${{ vars.TANZEN_API_BASE_URL || 'https://app.tanzen.cm/api/v1' }}
+      TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+      OPENSSL_SRC_PERL: C:/Strawberry/perl/bin/perl.exe
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Version et prérequis
+        id: version
+        env:
+          HAS_WEB_TOKEN: ${{ secrets.TANZEN_WEB_TOKEN != '' }}
+          HAS_RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN != '' }}
+          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          missing=""
+          [ "$HAS_WEB_TOKEN" = true ] || missing="$missing secret:TANZEN_WEB_TOKEN"
+          [ "$HAS_RELEASES_TOKEN" = true ] || missing="$missing secret:RELEASES_TOKEN"
+          [ "$HAS_SIGNING_KEY" = true ] || missing="$missing secret:TAURI_SIGNING_PRIVATE_KEY"
+          [ -n "$TANZEN_LICENSE_KEYS" ] || missing="$missing variable:TANZEN_LICENSE_KEYS"
+          [ -n "$TAURI_UPDATER_PUBKEY" ] || missing="$missing variable:TAURI_UPDATER_PUBKEY"
+          if [ -n "$missing" ]; then
+            echo "::error::Release impossible, il manque :$missing"
+            exit 1
+          fi
+          version="${GITHUB_REF_NAME#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: ilammy/setup-nasm@v1
+      - run: npm ci
+      - name: Interface Tanzen (dépôt web, main)
+        uses: actions/checkout@v4
+        with:
+          repository: Hervepoh/Tanzen
+          token: ${{ secrets.TANZEN_WEB_TOKEN }}
+          path: web
+      - name: Build de l'interface pour le desktop
+        working-directory: web
+        run: |
+          npm ci
+          npm run build:desktop
+      - run: node scripts/prepare-frontend.mjs web/dist-desktop
+      - name: Version de l'application
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node scripts/release-config.mjs config "$VERSION" release.conf.json
+          # Version Rust alignée sur le tag (affichée dans « À propos » et l'User-Agent).
+          sed -i "0,/^version = \".*\"/s//version = \"$VERSION\"/" Cargo.toml
+      - run: cargo test -p tanzen-core
+      - name: Installeurs signés pour l'updater
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --config release.conf.json
+      - name: Fichiers publiés et manifeste latest.json
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p out
+          # Noms sans espace : GitHub remplacerait l'espace de « Tanzen Desktop ».
+          for f in target/release/bundle/nsis/*-setup.exe target/release/bundle/nsis/*-setup.exe.sig; do
+            cp "$f" "out/TanzenDesktop_${VERSION}_x64-setup${f##*-setup}"
+          done
+          cp target/release/bundle/msi/*.msi "out/TanzenDesktop_${VERSION}_x64.msi"
+          node scripts/release-config.mjs manifest "$VERSION" out \
+            "https://github.com/Hervepoh/Tanzen-desktop-releases/releases/download/v${VERSION}"
+          ls -l out
+      - uses: softprops/action-gh-release@v2
+        with:
+          repository: Hervepoh/Tanzen-desktop-releases
+          token: ${{ secrets.RELEASES_TOKEN }}
+          tag_name: ${{ github.ref_name }}
+          name: Tanzen Desktop ${{ steps.version.outputs.version }}
+          body: |
+            Tanzen Desktop ${{ steps.version.outputs.version }} pour Windows 10 et 11.
+
+            - **TanzenDesktop_${{ steps.version.outputs.version }}_x64-setup.exe** : installeur recommandé, sans droits administrateur.
+            - **TanzenDesktop_${{ steps.version.outputs.version }}_x64.msi** : pour un déploiement géré (GPO, Intune).
+
+            Les postes déjà installés se mettent à jour d'eux-mêmes.
+          files: |
+            out/TanzenDesktop_*_x64-setup.exe
+            out/TanzenDesktop_*_x64-setup.exe.sig
+            out/TanzenDesktop_*_x64.msi
+            out/latest.json
+          fail_on_unmatched_files: true
+          make_latest: true
